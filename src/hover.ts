@@ -7,6 +7,9 @@ const GAP_PX = 6;
 const EDGE_PX = 8;
 const EXCERPT_CHARS = 220;
 const CARD_ID = "linear-ticket-card";
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const BRANCH_WORDS = 5;
+const COPIED_MS = 1200;
 
 const ERROR_TEXT: Record<LinearError["kind"], string> = {
   "no-key": "Add a Linear API key in Settings → Linear Tickets to see ticket details.",
@@ -87,7 +90,7 @@ export class HoverCard {
   /** Browser links are left to Obsidian; a linear:// href needs opening by hand (see openExternal). */
   private onClick(event: MouseEvent): void {
     if (this.host.settings.openIn !== "app") return;
-    const link = (event.target as Element | null)?.closest?.(`a.${TICKET_CLASS}, a.linear-ticket-card__title`);
+    const link = (event.target as Element | null)?.closest?.(`a.${TICKET_CLASS}, a.linear-ticket-card__title, a.linear-ticket-card__action`);
     const id = link?.getAttribute(TICKET_ATTR);
     if (!id) return;
     event.preventDefault();
@@ -140,7 +143,9 @@ export class HoverCard {
     if (!card) return;
     card.empty();
     card.createDiv({ cls: "linear-ticket-card__header" }).createSpan({ cls: "linear-ticket-card__id", text: id });
-    card.createDiv({ cls: `linear-ticket-card__message ${cls}`, text: message });
+    card
+      .createDiv({ cls: "linear-ticket-card__body" })
+      .createDiv({ cls: `linear-ticket-card__message ${cls}`, text: message });
     this.position();
   }
 
@@ -149,8 +154,14 @@ export class HoverCard {
     if (!card) return;
     card.empty();
 
-    const header = card.createDiv({ cls: "linear-ticket-card__header" });
-    const state = header.createSpan({ cls: "linear-ticket-card__state", attr: { "data-state-type": issue.state.type } });
+    const header = card.createDiv({
+      cls: "linear-ticket-card__header",
+      attr: { "data-state-type": issue.state.type },
+    });
+    if (issue.state.color && HEX_COLOR.test(issue.state.color)) {
+      header.style.setProperty("--lt-state", issue.state.color);
+    }
+    const state = header.createSpan({ cls: "linear-ticket-card__state" });
     state.createSpan({ cls: "linear-ticket-card__dot" });
     state.createSpan({ text: issue.state.name });
     header.createSpan({ cls: "linear-ticket-card__id", text: issue.identifier });
@@ -164,7 +175,8 @@ export class HoverCard {
       priority.createSpan({ text: issue.priorityLabel });
     }
 
-    const title = card.createEl("a", {
+    const body = card.createDiv({ cls: "linear-ticket-card__body" });
+    const title = body.createEl("a", {
       cls: "linear-ticket-card__title",
       href: this.host.urlFor(issue.identifier),
       attr: { [TICKET_ATTR]: issue.identifier, target: "_blank", rel: "noopener" },
@@ -172,14 +184,14 @@ export class HoverCard {
     appendWithInlineCode(title, issue.title);
 
     const excerpt = this.host.settings.showDescription ? excerptOf(issue.description) : "";
-    if (excerpt) card.createDiv({ cls: "linear-ticket-card__description", text: excerpt });
+    if (excerpt) body.createDiv({ cls: "linear-ticket-card__description", text: excerpt });
 
     if (issue.labels.length > 0) {
-      const labels = card.createDiv({ cls: "linear-ticket-card__labels" });
+      const labels = body.createDiv({ cls: "linear-ticket-card__labels" });
       for (const label of issue.labels) labels.createSpan({ text: label });
     }
 
-    const footer = card.createDiv({ cls: "linear-ticket-card__footer" });
+    const footer = body.createDiv({ cls: "linear-ticket-card__footer" });
     const context = footer.createDiv({ cls: "linear-ticket-card__context" });
     if (issue.assignee) {
       context.createSpan({ cls: "linear-ticket-card__avatar", text: initialsOf(issue.assignee) });
@@ -193,6 +205,17 @@ export class HoverCard {
       project.createSpan({ text: issue.project });
     }
     footer.createSpan({ cls: "linear-ticket-card__time", text: ageOf(issue.updatedAt) });
+
+    const actions = card.createDiv({ cls: "linear-ticket-card__actions" });
+    const open = actions.createEl("a", {
+      cls: "linear-ticket-card__action is-primary",
+      href: this.host.urlFor(issue.identifier),
+      attr: { [TICKET_ATTR]: issue.identifier, target: "_blank", rel: "noopener" },
+    });
+    setIcon(open.createSpan({ cls: "linear-ticket-card__action-icon" }), "external-link");
+    open.createSpan({ text: "Open in Linear" });
+    copyButton(actions, "copy", "Copy ID", issue.identifier);
+    copyButton(actions, "git-branch", "Copy branch name", branchNameOf(issue));
 
     this.position();
   }
@@ -243,6 +266,28 @@ function ageOf(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   const unit = AGE_UNITS.find(([, size]) => seconds >= size);
   return unit ? `${Math.floor(seconds / unit[1])}${unit[0]} ago` : "just now";
+}
+
+/** A branch for the ticket: its ID, then the opening words of its title. */
+function branchNameOf(issue: LinearIssue): string {
+  const words = issue.title
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .slice(0, BRANCH_WORDS)
+    .map((word) => word.toLowerCase());
+  return words.length > 0 ? `${issue.identifier}/${words.join("-")}` : issue.identifier;
+}
+
+function copyButton(parent: HTMLElement, icon: string, label: string, text: string): void {
+  const button = parent.createEl("button", { cls: "linear-ticket-card__action", attr: { type: "button" } });
+  setIcon(button.createSpan({ cls: "linear-ticket-card__action-icon" }), icon);
+  const said = button.createSpan({ text: label });
+  button.addEventListener("click", () => {
+    void navigator.clipboard.writeText(text).then(() => {
+      said.setText("Copied");
+      window.setTimeout(() => said.setText(label), COPIED_MS);
+    });
+  });
 }
 
 function initialsOf(name: string): string {

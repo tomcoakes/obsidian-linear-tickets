@@ -5,7 +5,7 @@ const ENDPOINT = "https://api.linear.app/graphql";
 
 const ISSUE_FIELDS = `
   identifier title url description priority priorityLabel updatedAt
-  state { name type }
+  state { name type color }
   assignee { name displayName }
   project { name }
   labels { nodes { name } }`;

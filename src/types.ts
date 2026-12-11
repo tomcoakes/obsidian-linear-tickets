@@ -6,7 +6,8 @@ export interface LinearIssue {
   priority: number;
   priorityLabel: string;
   updatedAt: string;
-  state: { name: string; type: string };
+  /** `color` is the team's own colour for the state; entries cached before it was asked for lack it. */
+  state: { name: string; type: string; color?: string };
   assignee: string | null;
   project: string | null;
   labels: string[];

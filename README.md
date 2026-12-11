@@ -1,6 +1,6 @@
 # Linear Tickets for Obsidian
 
-Turns bare Linear ticket IDs (`ENG-123`) into links, with a hover card showing the ticket's title, state, priority, assignee, project, labels and the start of its description.
+Turns bare Linear ticket IDs (`ENG-123`) into links, with a hover card showing the ticket's title, state (in the colour your team gave it), priority, assignee, project, labels and the start of its description, with buttons to open it, copy its ID and copy a branch name (`ENG-123/first-five-words-of-the-title`).
 
 - **Reading view:** IDs become ordinary links.
 - **Live Preview / Source mode:** IDs stay editable text; hover for the card, Cmd-click to open.
